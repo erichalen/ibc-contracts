@@ -114,6 +114,24 @@ contract IFTTest is Test {
         assertEq(IERC20Metadata(address(ift)).name(), TOKEN_NAME);
         assertEq(IERC20Metadata(address(ift)).symbol(), TOKEN_SYMBOL);
         assertEq(IFTOwnable(address(ift)).owner(), admin);
+        assertEq(IFTOwnable(address(ift)).mintOwner(), admin);
+        assertFalse(IFTOwnable(address(ift)).mintOwnerLocked());
+    }
+
+    function test_Ownable_mintOwnerDefaultsToOwner() public {
+        address owner = makeAddr("owner");
+        address deployer = makeAddr("deployer");
+        address impl = address(new IFTOwnable());
+
+        vm.prank(deployer);
+        ERC1967Proxy proxy = new ERC1967Proxy(
+            impl, abi.encodeCall(IFTOwnable.initialize, (owner, TOKEN_NAME, TOKEN_SYMBOL, mockICS27))
+        );
+
+        IFTOwnable token = IFTOwnable(address(proxy));
+        assertEq(token.owner(), owner);
+        assertEq(token.mintOwner(), owner);
+        assertFalse(token.mintOwnerLocked());
     }
 
     function test_AccessManaged_deployment() public {
@@ -144,9 +162,81 @@ contract IFTTest is Test {
 
         address unauthorized = makeAddr("unauthorized");
 
-        vm.expectRevert(abi.encodeWithSelector(OwnableUpgradeable.OwnableUnauthorizedAccount.selector, unauthorized));
+        vm.expectRevert(abi.encodeWithSelector(IFTOwnable.IFTUnauthorizedMintOwner.selector, unauthorized));
         vm.prank(unauthorized);
         IFTOwnable(address(ift)).mint(makeAddr("receiver"), amount);
+    }
+
+    function test_Ownable_setMintOwner() public {
+        setUpOwnable();
+        IFTOwnable token = IFTOwnable(address(ift));
+
+        address newMintOwner = makeAddr("newMintOwner");
+        address unauthorized = makeAddr("unauthorized");
+
+        vm.expectRevert(abi.encodeWithSelector(OwnableUpgradeable.OwnableUnauthorizedAccount.selector, unauthorized));
+        vm.prank(unauthorized);
+        token.setMintOwner(newMintOwner);
+
+        vm.expectRevert(IFTOwnable.IFTInvalidMintOwner.selector);
+        vm.prank(admin);
+        token.setMintOwner(address(0));
+
+        vm.expectRevert(IFTOwnable.IFTInvalidMintOwner.selector);
+        vm.prank(admin);
+        token.setMintOwner(admin);
+
+        vm.prank(admin);
+        token.setMintOwner(newMintOwner);
+
+        assertEq(token.mintOwner(), newMintOwner);
+        assertTrue(token.mintOwnerLocked());
+
+        vm.expectRevert(IFTOwnable.IFTMintOwnerAlreadySet.selector);
+        vm.prank(admin);
+        token.setMintOwner(makeAddr("anotherMintOwner"));
+    }
+
+    function test_Ownable_onlyMintOwnerCanMint() public {
+        setUpOwnable();
+        IFTOwnable token = IFTOwnable(address(ift));
+
+        address newMintOwner = makeAddr("newMintOwner");
+        address receiver = makeAddr("receiver");
+
+        vm.prank(admin);
+        token.setMintOwner(newMintOwner);
+
+        vm.expectRevert(abi.encodeWithSelector(IFTOwnable.IFTUnauthorizedMintOwner.selector, admin));
+        vm.prank(admin);
+        token.mint(receiver, 1 ether);
+
+        vm.prank(newMintOwner);
+        token.mint(receiver, 1 ether);
+
+        assertEq(IERC20(address(token)).balanceOf(receiver), 1 ether);
+    }
+
+    function test_Ownable_mintOwnerLockSurvivesOwnershipTransfer() public {
+        setUpOwnable();
+        IFTOwnable token = IFTOwnable(address(ift));
+
+        address newOwner = makeAddr("newOwner");
+        address newMintOwner = makeAddr("newMintOwner");
+
+        vm.prank(admin);
+        token.setMintOwner(newMintOwner);
+
+        vm.prank(admin);
+        token.transferOwnership(newOwner);
+
+        assertEq(token.owner(), newOwner);
+        assertEq(token.mintOwner(), newMintOwner);
+        assertTrue(token.mintOwnerLocked());
+
+        vm.expectRevert(IFTOwnable.IFTMintOwnerAlreadySet.selector);
+        vm.prank(newOwner);
+        token.setMintOwner(makeAddr("anotherMintOwner"));
     }
 
     function testFuzz_Ownable_holderCanBurn(uint256 amount) public {
@@ -1538,6 +1628,12 @@ contract IFTTest is Test {
         }
 
         assertEq(IFTOwnable(address(ift)).owner(), admin, "owner should be preserved after upgrade");
+        if (upgradeTC.ownable) {
+            assertEq(IFTOwnable(address(ift)).mintOwner(), admin, "mint owner should be preserved after upgrade");
+            assertFalse(
+                IFTOwnable(address(ift)).mintOwnerLocked(), "mint owner lock should be preserved after upgrade"
+            );
+        }
     }
 
     // EVMIFTSendCallConstructor Tests
