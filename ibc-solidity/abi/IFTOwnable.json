@@ -366,6 +366,32 @@
   },
   {
     "type": "function",
+    "name": "mintOwner",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "mintOwnerLocked",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "name",
     "inputs": [],
     "outputs": [
@@ -623,6 +649,19 @@
         "name": "window",
         "type": "uint48",
         "internalType": "uint48"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMintOwner",
+    "inputs": [
+      {
+        "name": "newMintOwner",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "outputs": [],
@@ -985,6 +1024,25 @@
   },
   {
     "type": "event",
+    "name": "MintOwnerSet",
+    "inputs": [
+      {
+        "name": "previousMintOwner",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "newMintOwner",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "OwnershipTransferred",
     "inputs": [
       {
@@ -1233,6 +1291,11 @@
   },
   {
     "type": "error",
+    "name": "IFTInvalidMintOwner",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "IFTInvalidReceiver",
     "inputs": [
       {
@@ -1241,6 +1304,11 @@
         "internalType": "string"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "IFTMintOwnerAlreadySet",
+    "inputs": []
   },
   {
     "type": "error",
@@ -1298,6 +1366,17 @@
         "name": "actual",
         "type": "string",
         "internalType": "string"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "IFTUnauthorizedMintOwner",
+    "inputs": [
+      {
+        "name": "caller",
+        "type": "address",
+        "internalType": "address"
       }
     ]
   },
