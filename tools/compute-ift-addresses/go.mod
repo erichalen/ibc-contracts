@@ -1,9 +1,9 @@
 module github.com/cosmos/ibc-contracts/tools/compute-ift-addresses
 
-go 1.26.5
+go 1.26.11
 
 require (
-	github.com/cosmos/cosmos-sdk v0.55.0
+	github.com/cosmos/cosmos-sdk v0.55.2
 	github.com/ethereum/go-ethereum v1.17.8
 )
 
@@ -12,5 +12,5 @@ require (
 	github.com/cosmos/btcutil v1.0.5 // indirect
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/holiman/uint256 v1.3.2 // indirect
-	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )
