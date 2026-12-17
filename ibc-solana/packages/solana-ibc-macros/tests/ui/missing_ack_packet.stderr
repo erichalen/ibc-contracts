@@ -1,0 +1,9 @@
+error: IBC app is missing required callback function(s): on_acknowledgement_packet
+  --> tests/ui/missing_ack_packet.rs:6:1
+   |
+6  | / pub mod my_app {
+7  | |     pub fn on_recv_packet(ctx: Ctx, msg: OnRecvPacketMsg) -> Result<Vec<u8>> {
+8  | |         Ok(vec![])
+...  |
+14 | | }
+   | |_^

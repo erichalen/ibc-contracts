@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: Apache-2.0
+
+name: foundry
+
+env:
+  API_KEY_ALCHEMY: ${{ secrets.API_KEY_ALCHEMY }}
+  ETH_RPC_URL: https://ethereum-rpc.publicnode.com
+  FOUNDRY_PROFILE: ci
+
+# The Solidity implementation lives in ibc-solidity/
+defaults:
+  run:
+    working-directory: ibc-solidity
+
+permissions: {}
+
+on:
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  lint:
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up environment
+        uses: ./.github/actions/foundry-setup
+
+      - name: Lint the code
+        run: bun run lint:sol
+
+      - uses: srdtrk/natlint@94f472f15c25c18091b8532cfa660f46379e2a02 # main
+        with:
+          include: 'contracts/**/*.sol'
+          exclude: 'contracts/light-clients/utils/TrieProof.sol'
+          config: 'ibc-solidity/natlint.toml'
+          root: 'ibc-solidity'
+
+      - name: Add lint summary
+        run: |
+          echo "## Lint result" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Passed" >> $GITHUB_STEP_SUMMARY
+
+  build:
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up environment
+        uses: ./.github/actions/foundry-setup
+
+      - name: Build the contracts and print their size
+        run: forge build --sizes
+
+      - name: Add build summary
+        run: |
+          echo "## Build result" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Passed" >> $GITHUB_STEP_SUMMARY
+
+  test:
+    needs: [lint, build]
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up environment
+        uses: ./.github/actions/foundry-setup
+
+      - name: Show the Foundry config
+        run: forge config
+
+      - name: Generate a fuzz seed that changes weekly to avoid burning through RPC allowance
+        run: >
+          echo "FOUNDRY_FUZZ_SEED=$(
+            echo $(($EPOCHSECONDS - $EPOCHSECONDS % 604800))
+          )" >> $GITHUB_ENV
+
+      - name: Limit the fuzz runs to 5000
+        run: echo "FOUNDRY_FUZZ_RUNS=5000" >> $GITHUB_ENV
+
+      - name: Run the tests
+        run: forge test
+
+      - name: Add test summary
+        run: |
+          echo "## Tests result" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Passed" >> $GITHUB_STEP_SUMMARY
+
+  benchmarks:
+    needs: [build]
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up environment
+        uses: ./.github/actions/foundry-setup
+
+      - name: Check generated benchmarks
+        run: bun run benchmarks:ci
+
+  security:
+    needs: [build]
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up environment
+        uses: ./.github/actions/foundry-setup
+
+      - name: Install Python and Slither
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-pip
+          python3 -m pip install slither-analyzer
+
+      - name: Run Slither analysis
+        run: slither . --config-file .slither.config.json
+
+      - name: Add security summary
+        run: |
+          echo "## Security Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Slither analysis passed" >> $GITHUB_STEP_SUMMARY
+
+  coverage:
+    needs: [test]
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      id-token: write # Codecov OIDC upload
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up environment
+        uses: ./.github/actions/foundry-setup
+
+      - name: Install lcov
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcov
+
+      - name: Generate a fuzz seed that changes weekly to avoid burning through RPC allowance
+        run: >
+          echo "FOUNDRY_FUZZ_SEED=$(
+            echo $(($EPOCHSECONDS - $EPOCHSECONDS % 604800))
+          )" >> $GITHUB_ENV
+
+      - name: Limit the fuzz runs to 5000
+        run: echo "FOUNDRY_FUZZ_RUNS=5000" >> $GITHUB_ENV
+
+      - name: Run coverage
+        run: forge coverage --report lcov
+
+      - name: Remove the test directory from the coverage report
+        run: lcov --remove lcov.info "test/**" "scripts/**" -o lcov.info
+
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ibc-solidity/lcov.info
+          flags: solidity
+          use_oidc: true

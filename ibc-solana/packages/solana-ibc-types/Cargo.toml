@@ -1,0 +1,36 @@
+[package]
+name = "solana-ibc-types"
+version.workspace = true
+edition.workspace = true
+description = "IBC types and utilities for Solana programs"
+license.workspace = true
+repository.workspace = true
+readme = "../../../README.md"
+keywords = ["cosmos", "ibc", "solana", "types", "anchor"]
+categories = ["cryptography", "blockchain"]
+
+[dependencies]
+anchor-lang.workspace = true
+solana-sha256-hasher.workspace = true
+solana-keccak-hasher.workspace = true
+# Explicitly pin borsh 0.10.4 for Anchor compatibility (not workspace = true).
+# This ensures correct version even when built from root workspace context via path dependencies.
+borsh = { version = "0.10.4", default-features = false }
+solana-ibc-constants = { path = "../solana-ibc-constants" }
+solana-ibc-proto = { path = "../solana-ibc-proto" }
+solana-ibc-macros = { path = "../solana-ibc-macros" }
+solana-ibc-gmp-types = { path = "../solana-ibc-gmp-types" }
+
+[features]
+solana = []
+idl-build = ["anchor-lang/idl-build"]
+
+[dev-dependencies]
+bincode.workspace = true
+solana-sdk.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[lints]
+workspace = true

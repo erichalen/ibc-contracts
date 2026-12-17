@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+
+pull_request_rules:
+  - name: backport patches to v1.0.x branch
+    conditions:
+      - base=main
+      - label=backport-to-v1.0.x
+    actions:
+      backport:
+        branches:
+          - release/v1.0.x
+  - name: backport patches to v2.0.x branch
+    conditions:
+      - base=main
+      - label=backport-to-v2.0.x
+    actions:
+      backport:
+        branches:
+          - release/v2.0.x

@@ -1,0 +1,58 @@
+# directories
+cache
+coverage
+node_modules
+out
+tmp
+.claude
+
+# files
+*.env
+*.log
+.DS_Store
+.pnp.*
+lcov.info
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+soljson-latest.js
+config.json
+scripts/ethgenesis/client_state.json
+scripts/ethgenesis/consensus_state.json
+.envrc
+go.work
+nitro-testnode
+
+# broadcasts
+!ibc-solidity/broadcast
+ibc-solidity/broadcast/*
+ibc-solidity/broadcast/*/31337/
+
+# ide files
+.idea/
+*.iml
+*.code-workspace
+.vscode
+CLAUDE.md
+*.code-workspace
+.vscode/
+.cursor/
+.linear.toml
+
+# Rust
+target
+artifacts
+bacon.toml
+.bacon-locations
+
+# Config files and test artifacts
+programs/relayer/config.json
+ibc-solidity/scripts/genesis.json
+network_params.yaml
+test-ledger
+
+# Solana keypairs - only localnet is tracked for E2E tests
+solana-keypairs/**/*
+!solana-keypairs/localnet/
+!solana-keypairs/localnet/**
+!solana-keypairs/**/.gitkeep

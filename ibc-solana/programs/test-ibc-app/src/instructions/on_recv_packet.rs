@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use crate::{state::*, ICS26_ROUTER_ID};
+use anchor_lang::prelude::*;
+
+/// JSON acknowledgement indicating successful packet processing in ICS-20
+pub const SUCCESSFUL_ACKNOWLEDGEMENT_JSON: &[u8] = br#"{"result":"AQ=="}"#;
+
+/// Accounts for handling an incoming IBC packet.
+#[derive(Accounts)]
+#[instruction(msg: OnRecvPacketMsg)]
+pub struct OnRecvPacket<'info> {
+    /// App state PDA that tracks packet counters.
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + TestIbcAppState::INIT_SPACE,
+        seeds = [IBCAppState::SEED],
+        bump
+    )]
+    pub app_state: Account<'info, TestIbcAppState>,
+
+    /// Instructions sysvar for CPI validation
+    /// CHECK: Validated via address constraint
+    #[account(address = anchor_lang::solana_program::sysvar::instructions::ID)]
+    pub instruction_sysvar: AccountInfo<'info>,
+
+    /// Payer for account creation if needed
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn on_recv_packet(ctx: Context<OnRecvPacket>, msg: OnRecvPacketMsg) -> Result<Vec<u8>> {
+    // Validate CPI caller using shared validation function
+    solana_ibc_types::validate_cpi_caller(
+        &ctx.accounts.instruction_sysvar,
+        &ICS26_ROUTER_ID,
+        &crate::ID,
+    )?;
+
+    let app_state = &mut ctx.accounts.app_state;
+
+    // Initialize authority if this is the first time (account was just created)
+    if app_state.authority == Pubkey::default() {
+        app_state.authority = ctx.accounts.payer.key();
+    }
+
+    // Increment packet received counter
+    app_state.packets_received = app_state.packets_received.saturating_add(1);
+
+    // Create acknowledgement in ICS-20 format: {"result":"AQ=="} where "AQ==" is base64 for []byte{1}
+    // This indicates successful packet processing
+    let acknowledgement = SUCCESSFUL_ACKNOWLEDGEMENT_JSON.to_vec();
+
+    // Emit event
+    emit!(PacketReceived {
+        source_client: msg.source_client.clone(),
+        dest_client: msg.dest_client.clone(),
+        sequence: msg.sequence,
+        acknowledgement: acknowledgement.clone(),
+    });
+
+    msg!(
+        "Test IBC App: Received packet from {} to {} (seq: {}), total received: {}",
+        msg.source_client,
+        msg.dest_client,
+        msg.sequence,
+        app_state.packets_received
+    );
+
+    Ok(acknowledgement)
+}

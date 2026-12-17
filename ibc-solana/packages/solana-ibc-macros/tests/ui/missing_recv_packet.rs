@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use solana_ibc_macros::ibc_app;
+
+#[ibc_app]
+pub mod my_app {
+    pub fn on_acknowledgement_packet(ctx: Ctx, msg: OnAcknowledgementPacketMsg) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn on_timeout_packet(ctx: Ctx, msg: OnTimeoutPacketMsg) -> Result<()> {
+        Ok(())
+    }
+}
+
+fn main() {}

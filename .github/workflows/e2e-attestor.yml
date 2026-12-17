@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: Apache-2.0
+
+name: e2e-attestor
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**.rs'
+      - '**.go'
+      - '**.toml'
+      - '**.lock'
+      - '**.mod'
+      - '**.sum'
+      - '**.sol'
+      - '.github/workflows/e2e-attestor.yml'
+      - 'ibc-solidity/bun.lock'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FOUNDRY_PROFILE: ci
+  ETH_TESTNET_TYPE: anvil
+  E2E_WASM_LIGHT_CLIENT_TAG: ""
+  COSMOS_LC_ON_ETH: attestor
+  SP1_VERSION: "6.9.0"
+  IBC_ATTESTOR_IMAGE: ghcr.io/cosmos/ibc-attestor:v0.3.0
+  SOLANA_VERSION: "2.3.13"
+  ANCHOR_VERSION: "0.32.1"
+permissions: {}
+
+jobs:
+  generate-matrix:
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.get-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate Test Matrix
+        id: get-matrix
+        env:
+          TEST_ENTRYPOINT: TestWithIbcEurekaTestSuite
+        uses: ./.github/actions/e2e-matrix
+
+  generate-matrix-eth-to-eth:
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.get-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate Test Matrix
+        id: get-matrix
+        env:
+          TEST_ENTRYPOINT: TestWithEthToEthAttestedTestSuite
+        uses: ./.github/actions/e2e-matrix
+
+  generate-matrix-besu-to-besu:
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.get-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate Test Matrix
+        id: get-matrix
+        env:
+          TEST_ENTRYPOINT: TestWithBesuToBesuTestSuite
+        uses: ./.github/actions/e2e-matrix
+
+  build-e2e-programs:
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build E2E artifacts
+        uses: ./.github/actions/e2e-build
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+  e2e-attestor-native:
+    needs: [generate-matrix, build-e2e-programs]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.generate-matrix.outputs.matrix) }}
+    name: attestor-native/${{ matrix.entrypoint }}/${{ matrix.test }}
+    env:
+      ETH_LC_ON_COSMOS: attestor-native
+
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up E2E environment
+        uses: ./.github/actions/e2e-setup
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Tests
+        env:
+          NETWORK_PRIVATE_KEY: ${{ secrets.SP1_PRIVATE_KEY }}
+          ETH_TESTNET_TYPE: ${{ env.ETH_TESTNET_TYPE }}
+        run: |
+          cd e2e/interchaintestv8
+          go test -v -mod=readonly . -run "^${{ matrix.entrypoint }}$/${{ matrix.test }}$" -timeout 60m
+
+  e2e-eth-to-eth-attestor:
+    needs: [generate-matrix-eth-to-eth, build-e2e-programs]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.generate-matrix-eth-to-eth.outputs.matrix) }}
+    name: attestor-native/${{ matrix.entrypoint }}/${{ matrix.test }}
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up E2E environment
+        uses: ./.github/actions/e2e-setup
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Tests
+        run: |
+          cd e2e/interchaintestv8
+          go test -v -mod=readonly . -run "^${{ matrix.entrypoint }}$/${{ matrix.test }}$" -timeout 60m
+
+  e2e-besu-qbft:
+    needs: build-e2e-programs
+    name: besu-qbft/ics20-roundtrip
+    env:
+      ETH_TESTNET_TYPE: besu-qbft
+      ETH_LC_ON_COSMOS: attestor-native
+      COSMOS_LC_ON_ETH: sp1
+      SP1_PROVER: mock
+      E2E_PROOF_TYPE: groth16
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up E2E environment
+        uses: ./.github/actions/e2e-setup
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run test
+        run: |
+          cd e2e/interchaintestv8
+          go test -v -mod=readonly . -run '^TestWithIbcEurekaTestSuite$/^Test_ICS20TransferERC20TokenfromEthereumToCosmosAndBack$' -timeout 60m
+
+  e2e-besu-to-besu:
+    needs: [generate-matrix-besu-to-besu, build-e2e-programs]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.generate-matrix-besu-to-besu.outputs.matrix) }}
+    name: besu-to-besu/${{ matrix.test }}
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up E2E environment
+        uses: ./.github/actions/e2e-setup
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run Go package tests
+        run: |
+          cd e2e/interchaintestv8
+          go test ./e2esuite
+      - name: Run Besu to Besu test
+        run: |
+          cd e2e/interchaintestv8
+          go test -v -mod=readonly . -run "^${{ matrix.entrypoint }}$/${{ matrix.test }}$" -timeout 60m
+
+  e2e-multi-attestor-native:
+    needs: build-e2e-programs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - total_signers: 3
+            required_signatures: 2
+            active_attestors: 2
+          - total_signers: 10
+            required_signatures: 7
+            active_attestors: 7
+    name: multi-attestor-native/${{ matrix.active_attestors }}-of-${{ matrix.total_signers }}
+    env:
+      ETH_LC_ON_COSMOS: attestor-native
+      MULTI_ATTESTOR_COUNT: ${{ matrix.total_signers }}
+      MULTI_ATTESTOR_QUORUM: ${{ matrix.required_signatures }}
+      MULTI_ATTESTOR_ACTIVE: ${{ matrix.active_attestors }}
+
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up E2E environment
+        uses: ./.github/actions/e2e-setup
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Tests
+        run: |
+          cd e2e/interchaintestv8
+          go test -v -mod=readonly . -run "^TestWithMultiAttestorTestSuite$/Test_MultiAttestorTransferWithAggregation$" -timeout 60m
+
+  e2e-update-client-cosmos-to-eth:
+    needs: build-e2e-programs
+    name: update-client-cosmos-to-eth
+    env:
+      ETH_LC_ON_COSMOS: attestor-native
+      MULTI_ATTESTOR_COUNT: 1
+      MULTI_ATTESTOR_QUORUM: 1
+      MULTI_ATTESTOR_ACTIVE: 1
+
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up E2E environment
+        uses: ./.github/actions/e2e-setup
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Tests
+        run: |
+          cd e2e/interchaintestv8
+          go test -v -mod=readonly . -run "^TestWithMultiAttestorTestSuite$/Test_UpdateClientCosmosToEth$" -timeout 60m

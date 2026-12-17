@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Learn more at https://buf.build/docs/configuration/v2/buf-yaml/
+version: v2
+modules:
+  - path: proto
+deps:
+  - buf.build/cosmos/cosmos-sdk
+  - buf.build/cosmos/cosmos-proto
+  - buf.build/cosmos/gogo-proto
+  - buf.build/googleapis/googleapis
+lint:
+  use:
+    - STANDARD
+    - COMMENTS
+    - FILE_LOWER_SNAKE_CASE
+  except:
+    - PACKAGE_VERSION_SUFFIX
+  ignore_only:
+    ENUM_ZERO_VALUE_SUFFIX:
+      - proto/ibc_attestor/ibc_attestor.proto
+  ignore:
+    - node_modules
